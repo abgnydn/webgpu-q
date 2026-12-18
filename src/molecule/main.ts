@@ -18,6 +18,7 @@ import { runRHFSCFAsync } from "../chemistry/hf-scf.js";
 import { runRKSDFT } from "../chemistry/dft/rks-scf.js";
 import { runUHFSCF } from "../chemistry/uhf-scf.js";
 import { optimizeGeometry } from "../chemistry/geometry.js";
+import { toXYZ } from "../chemistry/xyz.js";
 import {
   dipoleMoment, dipoleMagnitude, mullikenCharges,
   bondOrders, mayerValences, AU_TO_DEBYE,
@@ -281,6 +282,7 @@ if (citeBtn) {
 
 interface Ctx {
   optAtoms: readonly Atom[];
+  geometryTermination?: ReturnType<typeof optimizeGeometry>["optimizer"]["termination"];
   energy: number;
   integrals: MolecularIntegrals;
   shellAtomIdx: readonly number[];
@@ -327,6 +329,7 @@ async function runPipeline(): Promise<void> {
     const opt = optimizeGeometry(mol.atoms, { method, basis: mol.basis });
     ctx.optAtoms = opt.atoms;
     ctx.energy = opt.energy;
+    ctx.geometryTermination = opt.optimizer.termination;
   });
 
   await step("scf", "Running SCF + dipole + charges + bonds…", async () => {
@@ -603,6 +606,30 @@ function renderEnergyCard(
     html.push(`</tbody></table>`);
   }
   body.innerHTML = html.join("");
+  if (ctx.geometryTermination !== undefined) {
+    const converged = ctx.geometryTermination === "converged";
+    const label = converged ? "Optimized geometry" : "Final geometry (not converged)";
+    const status = document.createElement("p");
+    status.className = "h-sub";
+    status.textContent = `Geometry optimization: ${ctx.geometryTermination}. Cartesian coordinates in Å.`;
+    body.appendChild(status);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-secondary";
+    button.textContent = `Download ${label.toLowerCase()} (.xyz)`;
+    const xyz = toXYZ(ctx.optAtoms, `${method.toUpperCase()} / ${mol.basis}; ${ctx.geometryTermination}; coordinates in angstrom`);
+    button.addEventListener("click", () => {
+      const url = URL.createObjectURL(new Blob([xyz], { type: "text/plain;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = converged ? "optimized-geometry.xyz" : "final-geometry.xyz";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    body.appendChild(button);
+  }
 }
 
 function renderFieldCardDipole(body: HTMLElement, ctx: Ctx): void {

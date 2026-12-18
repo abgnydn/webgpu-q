@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test.describe("Molecule SI report page", () => {
   test("H₂O HF — full pipeline runs end-to-end and renders all 7 sections", async ({ page }) => {
@@ -43,6 +44,23 @@ test.describe("Molecule SI report page", () => {
     const thermoText = await page.locator("#card-thermo .body").textContent();
     expect(thermoText).toMatch(/Total entropy/);
     expect(thermoText).toMatch(/cal\/\(mol·K\)/);
+
+    // Export the final Cartesian coordinates and compare with the displayed bond length.
+    const downloadButton = page.getByRole("button", { name: /Download (optimized geometry|final geometry).*\.xyz/ });
+    await expect(downloadButton).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent("download"), downloadButton.click()]);
+    expect(download.suggestedFilename()).toMatch(/^(optimized|final)-geometry\.xyz$/);
+    const xyz = await readFile((await download.path())!, "utf8");
+    const lines = xyz.trim().split(/\r?\n/);
+    expect(lines[0]).toBe("3");
+    expect(lines[1]).toContain("coordinates in angstrom");
+    const atoms = lines.slice(2).map(line => line.trim().split(/\s+/));
+    expect(atoms.map(atom => atom[0])).toEqual(["O", "H", "H"]);
+    const coords = atoms.map(atom => atom.slice(1).map(Number));
+    expect(coords.every(pos => pos.length === 3 && pos.every(Number.isFinite))).toBe(true);
+    const bond = Math.hypot(...coords[0]!.map((v, i) => v - coords[1]![i]!));
+    const displayed = await page.locator("#card-energy tr").filter({ hasText: "O–H" }).locator("td").nth(1).textContent();
+    expect(bond).toBeCloseTo(Number(displayed), 4);
 
     // Final screenshot for the artifact.
     await page.screenshot({ path: "e2e/.artifacts/molecule-h2o-hf.png", fullPage: true });

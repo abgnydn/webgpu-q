@@ -17,7 +17,7 @@ concurrency:
 jobs:
   smoke:
     name: SwiftShader smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     continue-on-error: true
 
     steps:
@@ -54,6 +54,21 @@ jobs:
           name: landing-screenshot
           path: e2e/.artifacts/landing.png
           if-no-files-found: warn
+
+  molecule-export:
+    name: Molecular geometry export
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run tests/chemistry/xyz.test.ts
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/molecule-smoke.spec.ts --reporter=line
 
   # Deterministic shader validation — complements the runtime SwiftShader smoke
   # by catching WGSL syntax / semantic errors before any browser is launched.
