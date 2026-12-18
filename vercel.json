@@ -4,7 +4,10 @@
   "outputDirectory": "dist",
   "framework": null,
   "git": {
-    "deploymentEnabled": false
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
   },
   "headers": [
     {
